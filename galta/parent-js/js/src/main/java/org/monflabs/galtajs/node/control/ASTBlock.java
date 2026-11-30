@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import org.monflabs.galtajs.node.ASTNode;
+import org.monflabs.galtajs.node.NodeFactory;
 import org.monflabs.galtajs.node.ASTStatementList;
 import org.monflabs.galtajs.node.debug.ASTDebugger;
 import org.monflabs.galtajs.node.debug.DebuggableNode;
@@ -306,9 +307,17 @@ loop:	for(int i=0; i<statements.length; i++) {
 	// that statement's line would never be reachable by a breakpoint/step at
 	// all. See JSTranspilerOptions.debuggable's own doc for the full design.
 	private static void emitDebugHook(JSTranspilerGeneratorContext jsContext, TranspilerJavaBuilder b, ASTNode node) {
-		if(jsContext.getOptions().isDebuggable()) {
+		if(jsContext.getOptions().isDebuggable() && isPausePoint(node)) {
 			b.println("debugStatement({0}, {1}, {2}, {3});", JSTranspiler.MAIN_CONTEXT, node.getBeginLine(), node.getBeginCol(), isDebuggerStatement(node));
 		}
+	}
+
+	// The statements the interpreter pauses on (NodeFactory.isStepTarget), the
+	// same in transpiled code: not a function declaration, an import or an
+	// export list, and not a bare block, whose statements get their own hooks
+	private static boolean isPausePoint(ASTNode node) {
+		ASTNode actual = node instanceof ASTDebugHook ih ? ih.getNode() : node;
+		return !(actual instanceof ASTBlock) && NodeFactory.isStepTarget(actual);
 	}
 
 	// node is the literal `debugger;` statement, whether or not it went

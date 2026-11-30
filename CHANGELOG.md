@@ -15,7 +15,8 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
   the next module evaluated, so stepping walks a module graph in evaluation order; it stopped
   after the first module. Function declarations, static imports, export lists and exported
   functions are no longer pause points (pause on start stopped on a hoisted function
-  declaration, before the first statement); transpiled code still stops on them.
+  declaration, before the first statement), in interpreted and transpiled code alike
+  (`NodeFactory.isStepTarget`).
 - Scopes of a paused frame: a script's top-level `let`/`const`/`class` are listed in a
   `SCRIPT` scope (they were in none), a module's declarations and imports in a new `MODULE`
   scope type (`module` in CDP; was `BLOCK`), followed by the global scope; the `arguments`

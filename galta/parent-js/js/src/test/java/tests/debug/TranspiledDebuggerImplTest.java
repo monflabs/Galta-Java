@@ -22,9 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.monflabs.filesystem.memory.MemoryFileSystem;
@@ -78,7 +80,11 @@ public class TranspiledDebuggerImplTest extends TestCase {
 			""";
 
 	private JSTranspiledUnit compileAndLoad(JSEnvironment env, String className) throws Exception {
-		JSInterpretedUnit source = env.createScript(SCRIPT, className + ".js");
+		return compileAndLoad(env, className, SCRIPT);
+	}
+
+	private JSTranspiledUnit compileAndLoad(JSEnvironment env, String className, String script) throws Exception {
+		JSInterpretedUnit source = env.createScript(script, className + ".js");
 		JSTranspilerOptions options = JSTranspilerOptions.newBuilder()
 				.debuggable(true)
 				.build();
@@ -177,5 +183,47 @@ public class TranspiledDebuggerImplTest extends TestCase {
 		unit.executeWithContext(ctx);
 
 		assertEquals("10,11,12", captured.toString().trim());
+	}
+
+	// The same pause points as interpreted code: no stop on a function
+	// declaration (hoisted, it ran before the first statement)
+	public void testStepOverSkipsFunctionDeclarationsTranspiled() throws Exception {
+		JSEnvironment env = GlobalTestEnvironment.create();
+		JSTranspiledUnit unit = compileAndLoad(env, "TranspiledStepTestClass", """
+				var a = 1;
+				function f() { return 2; }
+				let b = f();
+				class K {}
+				""");
+		DebuggerImpl debugger = new DebuggerImpl(unit,
+				() -> new TranspiledGlobalRuntimeContext(env, env.createProgramExecutor()));
+		BlockingQueue<PausedEvent> pauses = new ArrayBlockingQueue<>(16);
+		CountDownLatch finished = new CountDownLatch(1);
+		debugger.addListener(new DebugListener() {
+			@Override
+			public void paused(PausedEvent event) {
+				pauses.add(event);
+			}
+
+			@Override
+			public void executionFinished() {
+				finished.countDown();
+			}
+		});
+		debugger.pauseOnStart();
+		debugger.start();
+		try {
+			List<Integer> lines = new ArrayList<>();
+			while(finished.getCount() > 0) {
+				PausedEvent event = pauses.poll(200, TimeUnit.MILLISECONDS);
+				if(event != null) {
+					lines.add(event.frames().get(0).location().line());
+					event.stepOver();
+				}
+			}
+			assertEquals(List.of(1, 3, 4), lines);
+		} finally {
+			debugger.close();
+		}
 	}
 }

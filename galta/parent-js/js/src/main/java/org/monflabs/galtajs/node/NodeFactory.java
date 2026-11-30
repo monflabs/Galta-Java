@@ -199,11 +199,14 @@ public final class NodeFactory {
 		return wrapped;
 	}
 
-	// Declarations that run nothing when reached - a function declaration
-	// (hoisted), a static import, an export list or re-export, an exported
-	// function - are no pause point, as in V8: stepping would otherwise stop
-	// on them, and on the hoisted ones before the first real statement.
-	private static boolean isStepTarget(ASTNode node) {
+	/**
+	 * Whether a statement is a pause point. Declarations that run nothing when
+	 * reached - a function declaration (hoisted), a static import, an export list
+	 * or re-export, an exported function - are not, as in V8: stepping would
+	 * otherwise stop on them, and on the hoisted ones before the first real
+	 * statement. Interpreted and transpiled code both follow it.
+	 */
+	public static boolean isStepTarget(ASTNode node) {
 		if(node instanceof ASTFunctionDecl fd) {
 			return !fd.isStatement();
 		}
