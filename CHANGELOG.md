@@ -37,6 +37,8 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
   that remain keep their node, only those whose value changed are repainted, and an opened
   object fetches its properties again and merges them; what is open is remembered by its path
   of keys. On resume the panes keep their rows, greyed, until the next pause.
+- When the debugger detaches, by `detach()` or because the connection closed, the call stack
+  and the Scope pane are emptied and the watches drop their values, keeping their expressions.
 
 ### Playground
 

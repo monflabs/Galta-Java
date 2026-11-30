@@ -82,4 +82,12 @@ public class ScopesPanelTest extends TestCase {
 		assertTrue(panel.isCurrent());
 		assertEquals(List.of("Local: f", "o: Object", "v: 2"), panel.rows());
 	}
+
+	public void testDetachingEmptiesThePane() {
+		panel.setFrame(frame(new Scope("local", "f", object("local-1"))));
+		panel.clear();
+		panel.reset();
+		assertEquals(List.of(), panel.rows());
+		assertTrue(panel.isCurrent());
+	}
 }

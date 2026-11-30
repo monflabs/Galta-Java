@@ -109,4 +109,14 @@ public class WatchPanelTest extends TestCase {
 		panel.setError("nope", "(unavailable)");
 		assertEquals(List.of("nope: (unavailable)"), panel.rows());
 	}
+
+	public void testDetachingDropsTheValuesButNotTheExpressions() {
+		panel.add("items");
+		panel.setValue("items", new RemoteValue("object", "array", "Array", "Array(1)", null, null, "obj-1"));
+		panel.clearValues();
+		panel.forgetValues();
+		assertEquals(List.of("items"), panel.rows());
+		assertTrue(panel.isCurrent());
+		assertEquals(List.of("items"), panel.expressions());
+	}
 }
