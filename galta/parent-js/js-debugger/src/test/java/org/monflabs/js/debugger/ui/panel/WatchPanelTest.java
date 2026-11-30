@@ -21,10 +21,13 @@ import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTree;
+
+import org.monflabs.js.debugger.ui.model.PropertyEntry;
+import org.monflabs.js.debugger.ui.model.RemoteValue;
 
 import junit.framework.TestCase;
 
@@ -32,12 +35,19 @@ import junit.framework.TestCase;
 public class WatchPanelTest extends TestCase {
 
 	private final List<String> removed = new ArrayList<>();
-	private final WatchPanel panel = new WatchPanel(e -> { }, removed::add);
+	private final WatchPanel panel = new WatchPanel(e -> { }, removed::add,
+			(objectId, whenReady) -> whenReady.accept(List.of(new PropertyEntry("0",
+					new RemoteValue("number", null, null, "1", 1, null, null), true, true, false))));
+
+	private JTree tree() {
+		final JTree tree = (JTree) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
+		tree.setSize(200, 400);
+		return tree;
+	}
 
 	private Point firstRow() {
-		final JList<?> list = (JList<?>) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
-		list.setSize(200, 400);
-		return list.getCellBounds(0, 0).getLocation();
+		tree();
+		return panel.rowBounds(0).getLocation();
 	}
 
 	private static List<String> labels(final JPopupMenu menu) {
@@ -84,5 +94,19 @@ public class WatchPanelTest extends TestCase {
 		click(panel.menuAt(new Point(10, 300)), "Remove all");
 		assertEquals(List.of("a", "b"), removed);
 		assertEquals(List.of(), panel.expressions());
+	}
+
+	public void testAnObjectValueOpensToShowItsProperties() {
+		panel.add("items");
+		panel.setValue("items", new RemoteValue("object", "array", "Array", "Array(1)", null, null, "obj-1"));
+		assertEquals(List.of("items: Array(1)"), panel.rows());
+		tree().expandRow(0);
+		assertEquals(List.of("items: Array(1)", "0: 1"), panel.rows());
+	}
+
+	public void testAValueThatCannotBeEvaluatedIsSaid() {
+		panel.add("nope");
+		panel.setError("nope", "(unavailable)");
+		assertEquals(List.of("nope: (unavailable)"), panel.rows());
 	}
 }

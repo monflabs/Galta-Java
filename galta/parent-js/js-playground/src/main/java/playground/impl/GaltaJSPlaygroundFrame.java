@@ -368,7 +368,9 @@ public class GaltaJSPlaygroundFrame extends PlaygroundFrame {
 			DebuggerPanel panel = new DebuggerPanel(new Font(Font.MONOSPACED, Font.PLAIN, SwingUtil.scale(12)), isDarkTheme());
 			JFrame frame = new JFrame("GaltaJS Debugger");
 			frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-			frame.setSize(SwingUtil.scale(1200), SwingUtil.scale(850));
+			// 90% of the playground's width and 7/9 of its height, centered on it
+			frame.setSize((int)Math.round(getWidth()*0.9), (int)Math.round(getHeight()*7.0/9));
+			frame.setLocationRelativeTo(this);
 			frame.getContentPane().add(panel, BorderLayout.CENTER);
 
 			activeDebugger = debugger;

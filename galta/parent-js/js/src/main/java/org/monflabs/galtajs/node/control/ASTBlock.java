@@ -377,7 +377,7 @@ loop:	for(int i=0; i<statements.length; i++) {
 		String result = jsContext.generateUniqueId("region");
 		// An anonymous class rather than a lambda: javac compiles large numbers of
 		// lambdas far more slowly (twice the time for the TypeScript compiler)
-		b.println("Object {0} = (new {1}() { public Object run() {", result, regionClass);
+		b.println("Object {0} = (new {1}() { @Override public Object run() {", result, regionClass);
 		b.incIndent();
 		// In an if, so that the return below stays reachable for javac whatever
 		// the statements do

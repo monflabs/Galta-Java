@@ -79,7 +79,7 @@ Transpiled programs are debuggable when generated with `JSTranspilerOptions.newB
 - Without `debug(true)` on the environment, breakpoints never resolve: the parsed program has no hooks.
 - Call `resume()` / step methods from a thread other than the one delivering the event.
 - Breakpoint URLs match the unit name given to `createScript(text, name)`.
-- `DebuggerImpl` drives one root unit per instance; create a new one for another script.
+- `DebuggerImpl` drives one root unit per instance, and the modules it imports, each a script of its own named by its resolved name; create a new one for another script.
 
 ## Source
 

@@ -41,6 +41,8 @@ public record DebugScope(ScopeType type, Object object, String name) {
 		/** A {@code with} statement's object. */
 		WITH,
 		/** The global lexical declarations of a script. */
-		SCRIPT
+		SCRIPT,
+		/** A module's top-level declarations and imports. */
+		MODULE
 	}
 }

@@ -31,7 +31,9 @@ import org.monflabs.galtajs.debug.api.DebugOptions;
 import org.monflabs.galtajs.debug.api.impl.DebuggerImpl;
 import org.monflabs.galtajs.environments.JavaScriptEnvironment;
 import org.monflabs.galtajs.modules.JSInterpretedUnit;
+import org.monflabs.galtajs.modules.JSMemoryModuleResolver;
 import org.monflabs.galtajs.rt.interpreter.InterpretedGlobalRuntimeContext;
+import org.monflabs.js.debugger.ui.model.CallFrame;
 import org.monflabs.js.debugger.ui.model.DebugSession;
 import org.monflabs.js.debugger.ui.model.PauseState;
 import org.monflabs.js.debugger.ui.model.PropertyEntry;
@@ -370,6 +372,34 @@ public class InProcessDebugSessionTest extends TestCase {
 		oldDebugger.close();
 		ui.pump();
 		assertEquals(DebugSession.State.RUNNING, session.state());
+	}
+
+	// An imported module is a script of its own: listed, with its source, and
+	// the frames paused in it carry its url
+	public void testImportedModulesAreScriptsOfTheirOwn() throws Exception {
+		final String lib = "export let n = 0;\nexport function inc() {\n  n += 1;\n}\n";
+		final JSMemoryModuleResolver modules = new JSMemoryModuleResolver();
+		modules.put("lib.js", lib).put("./lib.js", lib);
+		final JSEnvironment env = JavaScriptEnvironment.newBuilder().debug(true).addModuleResolver(modules).build();
+		final JSInterpretedUnit unit = env.createScript("import { inc } from './lib.js';\ninc();\n", "SessModules.js", JSEnvironment.SCRIPT_MODULE);
+		debugger = new DebuggerImpl(unit, () -> new InterpretedGlobalRuntimeContext(env, env.createProgramExecutor()));
+		server = InProcessCdpServer.open(debugger, DebugOptions.parse("", false));
+		attach();
+		// "  n += 1;", zero based
+		session.toggleBreakpoint("lib.js", 2);
+		waitArmed("lib.js");
+		debugger.start();
+		pumpUntil(() -> recorder.lastPause != null);
+		final List<CallFrame> frames = recorder.lastPause.frames();
+		assertEquals("lib.js", frames.get(0).url());
+		assertEquals(2, frames.get(0).line());
+		assertEquals("SessModules.js", frames.get(1).url());
+		assertEquals(1, frames.get(1).line());
+		assertEquals(List.of("SessModules.js", "lib.js"), recorder.scripts.stream().map(ScriptInfo::url).toList());
+		assertTrue(recorder.scripts.get(1).module());
+		assertEquals(lib, await(session.scriptSource(frames.get(0).scriptId())));
+		session.resume();
+		joinExecution();
 	}
 
 	public void testWatchesAreRememberedInOrder() {

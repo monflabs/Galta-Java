@@ -29,6 +29,7 @@ import org.monflabs.galtajs.rt.JSRuntimeContext;
 import org.monflabs.galtajs.rt.JSRuntimeException;
 import org.monflabs.galtajs.rt.RuntimeUtil;
 import org.monflabs.galtajs.rt.builtins.PropertyDescriptor;
+import org.monflabs.galtajs.rt.interpreter.JSInterpretedRuntimeContext.VAR_TYPE;
 import org.monflabs.galtajs.rt.interpreter.VariableMap;
 import org.monflabs.galtajs.rt.transpiler.VarAccessor;
 
@@ -168,6 +169,10 @@ public class DebugValuesImpl implements DebugValues {
 			VariableMap map = ctx.getVariableMap();
 			if (map != null) {
 				for (VarAccessor a : map.entries()) {
+					// An `arguments` the function never uses is not created
+					if (a.getType() == VAR_TYPE.SYSTEM && a.getValue() == RuntimeUtil.UNDEFINED) {
+						continue;
+					}
 					result.add(new DebugProperty(a.getKey(), a.getKey(), a.getValue(), null, null,
 							true, true, a.isConfigurable(), true, false));
 				}

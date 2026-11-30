@@ -8,11 +8,28 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
 
 ### Debugger
 
+- Modules: each module a script imports is now a script of its own for the debugger,
+  announced (`DebugListener.scriptParsed`) when its body starts, with its own url and lines;
+  before, only the root script was, a pause in a module reported the root script's url, and
+  breakpoints set on a module never hit. Stepping over the end of a module body continues at
+  the next module evaluated, so stepping walks a module graph in evaluation order; it stopped
+  after the first module. Function declarations, static imports, export lists and exported
+  functions are no longer pause points (pause on start stopped on a hoisted function
+  declaration, before the first statement); transpiled code still stops on them.
+- Scopes of a paused frame: a script's top-level `let`/`const`/`class` are listed in a
+  `SCRIPT` scope (they were in none), a module's declarations and imports in a new `MODULE`
+  scope type (`module` in CDP; was `BLOCK`), followed by the global scope; the `arguments`
+  of a function that never uses it is no longer listed, as `undefined`.
 - The Swing debugger's Watch pane: a watch added while paused showed only its expression
   until the next pause; it is now evaluated at once (`DebugSession.SessionListener` has
   `watchesChanged()`). A right-click removed a watch at once, and a right-click below the
   last row removed the last one; it now opens a menu, as in the breakpoint list: Edit and
   Remove on a row, Add and Remove all anywhere.
+- The Swing debugger's panes: a watch's value opens to its properties, like an object of the
+  Scope pane (it was one line, `items: Array(2)`), the two panes sharing their tree
+  (`PropertyTree`); the Scope pane opens the innermost scope of the frame, as Chrome does; the
+  console starts at a seventh of the debugger's height. The playground opens the debugger window
+  at 90% of its width and 7/9 of its height, centered on it.
 
 ### Playground
 

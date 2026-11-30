@@ -29,6 +29,7 @@ import org.monflabs.galtajs.rt.JSFunctionContext;
 import org.monflabs.galtajs.rt.JSRuntimeContext;
 import org.monflabs.galtajs.rt.interpreter.InterpretedFunctionRuntimeContext;
 import org.monflabs.galtajs.rt.interpreter.InterpretedGlobalRuntimeContext;
+import org.monflabs.galtajs.rt.interpreter.InterpretedModuleRuntimeContext;
 import org.monflabs.galtajs.rt.interpreter.InterpretedWithRuntimeContext;
 import org.monflabs.galtajs.rt.interpreter.JSInterpretedRuntimeContext;
 import org.monflabs.galtajs.rt.transpiler.TranspiledFunctionRuntimeContext;
@@ -133,8 +134,17 @@ public class DebugFrameImpl implements DebugFrame {
 		boolean sawFunction = false;
 		for (JSRuntimeContext c = context; c != null; c = c.getParent()) {
 			ScopeType type;
-			if (c instanceof InterpretedGlobalRuntimeContext || c instanceof org.monflabs.galtajs.rt.transpiler.TranspiledGlobalRuntimeContext) {
+			if (c instanceof InterpretedGlobalRuntimeContext gc) {
+				// The script's own let/const/class (or the root module's
+				// declarations and imports) - see the globalThis routing below
+				if (gc.getVariableMap() != null && !gc.getVariableMap().isEmpty()) {
+					result.add(new DebugScope(script.isModule() ? ScopeType.MODULE : ScopeType.SCRIPT, gc, null));
+				}
 				type = ScopeType.GLOBAL;
+			} else if (c instanceof org.monflabs.galtajs.rt.transpiler.TranspiledGlobalRuntimeContext) {
+				type = ScopeType.GLOBAL;
+			} else if (c instanceof InterpretedModuleRuntimeContext) {
+				type = ScopeType.MODULE;
 			} else if (c instanceof InterpretedWithRuntimeContext) {
 				type = ScopeType.WITH;
 			} else if (c instanceof InterpretedFunctionRuntimeContext || c instanceof TranspiledFunctionRuntimeContext) {
@@ -164,6 +174,13 @@ public class DebugFrameImpl implements DebugFrame {
 					? gc.getGlobalThis()
 					: c;
 			result.add(new DebugScope(type, scopeObject, name));
+		}
+		// An imported module's scope chain ends at the module, short of the
+		// global scope it still resolves names in
+		if (result.isEmpty() || result.get(result.size() - 1).type() != ScopeType.GLOBAL) {
+			if (context.getGlobalContext() instanceof InterpretedGlobalRuntimeContext gc) {
+				result.add(new DebugScope(ScopeType.GLOBAL, gc.getGlobalThis(), null));
+			}
 		}
 		return result;
 	}

@@ -22,6 +22,8 @@ start()
       finally: setDebugHook(null); ACTIVE_SESSIONS--; listeners.executionFinished()
 ```
 
+Each module the root unit imports (ES or CommonJS) is a script of its own, with its own id and url (its resolved name): it is announced (`scriptParsed`, then its pending breakpoints resolved) when its first statement runs, and the frames paused in it report it. Stepping over the last statement of a module body continues at the next module body evaluated, so stepping walks a module graph in evaluation order. Function declarations, static imports, export lists and re-exports, and exported functions are no pause point.
+
 Pauses are reported on the script thread; `PausedEvent.resume()` may be called from another thread (the queue pattern used in `doc_examples/DebuggerExamples.java`). `DebuggerImpl` implements `DebugHook` (`onStatement`, `onExit`, `onExceptionThrown`, `onStateChanged`, `onWoken`) and stops the script with `JSRuntimeInterruptException` on `close()`.
 
 Hooks reach the engine only when the environment is built with `debug(true)`: the parser then wraps statements in `node/debug/ASTDebugHook` (`DebuggableNode`), and `debugger;` is `node/debug/ASTDebugger`. The hook is stateless (breakpoints live in the session), so instrumented ASTs remain cacheable. `DebugRuntime` is the mode-neutral pause point: a JVM-wide `public static volatile int ACTIVE_SESSIONS` fast path, `hookFor(JSRuntimeContext)`, `checkStatement(context, line, col, debuggerStatement)`, `checkPause(...)`, and `shouldReportException(Throwable)`, a `ThreadLocal` identity de-duplication so one throw unwinding through nested statement wrappers pauses once.

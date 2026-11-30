@@ -16,7 +16,9 @@
 package org.monflabs.galtajs.debug.api.impl;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,6 +38,7 @@ import org.monflabs.galtajs.debug.api.Location;
 import org.monflabs.galtajs.debug.api.PauseOnExceptions;
 import org.monflabs.galtajs.debug.api.PauseReason;
 import org.monflabs.galtajs.debug.api.PausedEvent;
+import org.monflabs.galtajs.modules.JSInterpretedUnit;
 import org.monflabs.galtajs.modules.JSScriptUnit;
 import org.monflabs.galtajs.rt.JSBoundaryContext;
 import org.monflabs.galtajs.rt.JSGlobalContext;
@@ -47,13 +50,14 @@ import org.monflabs.galtajs.rt.JSRuntimeUncatchableException;
 import org.monflabs.galtajs.rt.JSUnitContext;
 import org.monflabs.galtajs.rt.RuntimeUtil;
 import org.monflabs.galtajs.rt.interpreter.JSInterpretedRuntimeContext;
+import org.monflabs.galtajs.rt.transpiler.JSTranspiledUnit;
 import org.monflabs.galtajs.rt.util.Callstack;
 
 /**
- * The debugger of one GaltaJS script execution - v1 scope: exactly one root
- * script, one execution context, one attached client at a time (matching
- * this plan's own documented v1 restrictions). Implements both the
- * embedder-facing {@link Debugger} facade and the engine-facing
+ * The debugger of one GaltaJS script execution - v1 scope: one root script
+ * and the modules it imports, one execution context, one attached client at
+ * a time (matching this plan's own documented v1 restrictions). Implements
+ * both the embedder-facing {@link Debugger} facade and the engine-facing
  * {@link DebugHook} callback - same "one class implements the whole
  * mechanism" shape as the untouched {@code DebugControllerLocal}, but built
  * fresh against the new hook/facade rather than the old one.
@@ -108,6 +112,9 @@ public class DebuggerImpl implements Debugger, DebugHook {
 	private JSGlobalContext globalContext;
 	private ExecutionContextImpl executionContext;
 	private DebugScriptImpl script;
+	// The root script, then every module, announced as its body starts
+	private final List<DebugScriptImpl> scripts = new CopyOnWriteArrayList<>();
+	private final Map<JSScriptUnit, DebugScriptImpl> scriptsByUnit = new IdentityHashMap<>();
 	private Thread executionThread;
 	private volatile PausedEventImpl currentPause;
 
@@ -143,23 +150,9 @@ public class DebuggerImpl implements Debugger, DebugHook {
 			throw new IllegalStateException("This JSGlobalContext does not support debugging: " + globalContext.getClass());
 		}
 		executionContext = new ExecutionContextImpl(1, rootUnit.getDescriptor().getName(), globalContext);
-		script = new DebugScriptImpl("script1", rootUnit, executionContext);
 		debuggable.setDebugHook(this);
 		fireListeners(l -> l.executionContextCreated(executionContext));
-		fireListeners(l -> l.scriptParsed(script));
-		// A breakpoint set before start() (the normal CDP flow: the client
-		// sets breakpoints, THEN asks the script to run) had no script to
-		// resolve against yet - resolve any pending ones against the script
-		// now that it exists, so DevTools' "breakpoint took effect" signal
-		// (Debugger.breakpointResolved) still fires for them.
-		for (BreakpointImpl bp : breakpoints) {
-			if (bp.locations().isEmpty() && bp.matches(script, bp.request().line())) {
-				int column = bp.request().column() >= 0 ? bp.request().column() : 1;
-				Location location = new Location(script, bp.request().line(), column);
-				bp.addLocation(location);
-				fireListeners(l -> l.breakpointResolved(bp, location));
-			}
-		}
+		script = registerScript(rootUnit);
 
 		DebugRuntime.sessionStarted();
 		JSGlobalContext gctxForThread = globalContext;
@@ -254,7 +247,66 @@ public class DebuggerImpl implements Debugger, DebugHook {
 
 	@Override
 	public List<DebugScript> scripts() {
-		return script == null ? List.of() : List.of(script);
+		return List.copyOf(scripts);
+	}
+
+	// Announces a script and resolves the breakpoints already set on it. A
+	// breakpoint set before start() (the normal CDP flow: the client sets
+	// breakpoints, THEN asks the script to run), or before a module body
+	// runs, had no script to resolve against yet - resolving it now still
+	// fires DevTools' "breakpoint took effect" signal
+	// (Debugger.breakpointResolved).
+	private synchronized DebugScriptImpl registerScript(JSScriptUnit unit) {
+		DebugScriptImpl s = new DebugScriptImpl("script" + (scripts.size() + 1), unit, executionContext);
+		scripts.add(s);
+		scriptsByUnit.put(unit, s);
+		fireListeners(l -> l.scriptParsed(s));
+		for (BreakpointImpl bp : breakpoints) {
+			resolveBreakpoint(bp, s);
+		}
+		return s;
+	}
+
+	private void resolveBreakpoint(BreakpointImpl bp, DebugScriptImpl s) {
+		if (!bp.matches(s, bp.request().line())) {
+			return;
+		}
+		for (Location l : bp.locations()) {
+			if (l.script() == s) {
+				return;
+			}
+		}
+		int column = bp.request().column() >= 0 ? bp.request().column() : 1;
+		Location location = new Location(s, bp.request().line(), column);
+		bp.addLocation(location);
+		fireListeners(l -> l.breakpointResolved(bp, location));
+	}
+
+	// The script a context executes: the root script, or a module (ES or
+	// CommonJS), announced the first time one of its statements runs. Any
+	// other code (eval code, an expression a client evaluates) is reported
+	// against the root script, as before modules were announced.
+	private DebugScriptImpl scriptOf(JSRuntimeContext context) {
+		JSUnitContext main = context.getMainContext();
+		JSScriptUnit unit = main != null ? main.getScriptUnit() : null;
+		if (unit == null) {
+			return script;
+		}
+		DebugScriptImpl s = scriptsByUnit.get(unit);
+		if (s == null) {
+			if (!isModule(unit)) {
+				return script;
+			}
+			s = registerScript(unit);
+		}
+		return s;
+	}
+
+	private static boolean isModule(JSScriptUnit unit) {
+		if (unit instanceof JSInterpretedUnit interpreted) {
+			return interpreted.getProgram().isModule() || interpreted.getProgram().isCommonJS();
+		}
+		return unit instanceof JSTranspiledUnit transpiled && transpiled.isModuleUnit();
 	}
 
 	@Override
@@ -266,11 +318,8 @@ public class DebuggerImpl implements Debugger, DebugHook {
 	public synchronized Breakpoint setBreakpoint(BreakpointRequest request) {
 		String id = "bp" + breakpointIdGen.incrementAndGet();
 		BreakpointImpl bp = new BreakpointImpl(id, request);
-		if (script != null && bp.matches(script, request.line())) {
-			int column = request.column() >= 0 ? request.column() : 1;
-			Location location = new Location(script, request.line(), column);
-			bp.addLocation(location);
-			fireListeners(l -> l.breakpointResolved(bp, location));
+		for (DebugScriptImpl s : scripts) {
+			resolveBreakpoint(bp, s);
 		}
 		breakpoints.add(bp);
 		return bp;
@@ -381,6 +430,10 @@ public class DebuggerImpl implements Debugger, DebugHook {
 
 	@Override
 	public synchronized boolean onStatement(JSRuntimeContext context, DebugLocation location) {
+		if (closed || Thread.currentThread() != executionThread) {
+			return false;
+		}
+		DebugScriptImpl current = scriptOf(context);
 		if (!mayPause()) {
 			return false;
 		}
@@ -390,17 +443,17 @@ public class DebuggerImpl implements Debugger, DebugHook {
 			// explicit pause-on-start waits, for a client to attach.
 			if (pauseOnStartRequested && location.statementLevel()) {
 				pauseOnStartRequested = false;
-				return firePause(context, location, PauseReason.START, null, List.of());
+				return firePause(current, context, location, PauseReason.START, null, List.of());
 			}
 			return false;
 		}
 		if (location.debuggerStatement()) {
-			return firePause(context, location, PauseReason.DEBUGGER_STATEMENT, null, List.of());
+			return firePause(current, context, location, PauseReason.DEBUGGER_STATEMENT, null, List.of());
 		}
 		if (breakpointsActive && location.statementLevel()) {
-			List<String> hit = matchBreakpoints(context, location);
+			List<String> hit = matchBreakpoints(current, context, location);
 			if (!hit.isEmpty()) {
-				return firePause(context, location, PauseReason.BREAKPOINT, null, hit);
+				return firePause(current, context, location, PauseReason.BREAKPOINT, null, hit);
 			}
 		}
 		// Everything below only ever pauses at a genuine statement boundary,
@@ -417,18 +470,19 @@ public class DebuggerImpl implements Debugger, DebugHook {
 		}
 		if (pauseOnStartRequested) {
 			pauseOnStartRequested = false;
-			return firePause(context, location, PauseReason.START, null, List.of());
+			return firePause(current, context, location, PauseReason.START, null, List.of());
 		}
 		if (pauseRequested) {
 			pauseRequested = false;
-			return firePause(context, location, PauseReason.DEBUG_COMMAND, null, List.of());
+			return firePause(current, context, location, PauseReason.DEBUG_COMMAND, null, List.of());
 		}
 		if (breakOnNextStatement) {
 			breakOnNextStatement = false;
-			return firePause(context, location, PauseReason.STEP, null, List.of());
+			return firePause(current, context, location, PauseReason.STEP, null, List.of());
 		}
 		if (breakOnStepOverContext != null) {
-			boolean shouldBreak = context.getDebugCallBoundaryContext() == breakOnStepOverContext.getDebugCallBoundaryContext();
+			boolean shouldBreak = context.getDebugCallBoundaryContext() == breakOnStepOverContext.getDebugCallBoundaryContext()
+					|| entersAnotherUnit(context, breakOnStepOverContext);
 			if (!shouldBreak) {
 				for (JSRuntimeContext c = breakOnStepOverContext; c != null; c = c.getDebugCallParent()) {
 					if (c == context) {
@@ -439,7 +493,7 @@ public class DebuggerImpl implements Debugger, DebugHook {
 			}
 			if (shouldBreak) {
 				breakOnStepOverContext = null;
-				return firePause(context, location, PauseReason.STEP, null, List.of());
+				return firePause(current, context, location, PauseReason.STEP, null, List.of());
 			}
 		}
 		if (breakOnReturnBoundary != null) {
@@ -449,9 +503,26 @@ public class DebuggerImpl implements Debugger, DebugHook {
 				}
 			}
 			breakOnReturnBoundary = null;
-			return firePause(context, location, PauseReason.STEP, null, List.of());
+			return firePause(current, context, location, PauseReason.STEP, null, List.of());
 		}
 		return false;
+	}
+
+	// Whether context runs the top level of a unit other than the one the
+	// step started in: the next module body after the end of the previous
+	// one, which no call chain links - stepping off the end of a module body
+	// continues there, as in V8.
+	private static boolean entersAnotherUnit(JSRuntimeContext context, JSRuntimeContext stepContext) {
+		return context.getDebugCallBoundaryContext() instanceof JSUnitContext
+				&& outermostCaller(context) != outermostCaller(stepContext);
+	}
+
+	private static JSRuntimeContext outermostCaller(JSRuntimeContext context) {
+		JSRuntimeContext c = context;
+		for (JSRuntimeContext p = c.getDebugCallParent(); p != null; p = p.getDebugCallParent()) {
+			c = p;
+		}
+		return c;
 	}
 
 	@Override
@@ -465,7 +536,7 @@ public class DebuggerImpl implements Debugger, DebugHook {
 			}
 		}
 		breakOnReturnBoundary = null;
-		return firePause(context, location, PauseReason.STEP, null, List.of());
+		return firePause(scriptOf(context), context, location, PauseReason.STEP, null, List.of());
 	}
 
 	@Override
@@ -486,7 +557,7 @@ public class DebuggerImpl implements Debugger, DebugHook {
 		if (pauseOnExceptions != PauseOnExceptions.ALL) {
 			return false;
 		}
-		return firePause(context, location, PauseReason.EXCEPTION, t.getJavascriptException(), List.of());
+		return firePause(scriptOf(context), context, location, PauseReason.EXCEPTION, t.getJavascriptException(), List.of());
 	}
 
 	@Override
@@ -582,18 +653,17 @@ public class DebuggerImpl implements Debugger, DebugHook {
 		}
 	}
 
-	private List<String> matchBreakpoints(JSRuntimeContext context, DebugLocation location) {
-		// Breakpoints are set on the root script: a statement on the same
-		// line of another unit (an imported module, eval code, an expression
-		// a client evaluates) is not a hit
+	private List<String> matchBreakpoints(DebugScriptImpl current, JSRuntimeContext context, DebugLocation location) {
+		// A statement of code that is not a script of its own (eval code, an
+		// expression a client evaluates) is not a hit, even on the same line
 		JSUnitContext unit = context.getMainContext();
-		if (unit != null && unit.getScriptUnit() != rootUnit) {
+		if (unit != null && unit.getScriptUnit() != current.getUnit()) {
 			return List.of();
 		}
 		List<String> hit = new ArrayList<>();
 		int line = location.line();
 		for (BreakpointImpl bp : breakpoints) {
-			if (bp.matches(script, line) && bp.matchesColumn(location.col()) && conditionHolds(bp, context)) {
+			if (bp.matches(current, line) && bp.matchesColumn(location.col()) && conditionHolds(bp, context)) {
 				hit.add(bp.id());
 			}
 		}
@@ -642,14 +712,14 @@ public class DebuggerImpl implements Debugger, DebugHook {
 	// pause right away, from its paused() callback (a session with no
 	// debugger enabled does) - waiting then would never end, the resume's
 	// notify having happened before the wait.
-	private boolean firePause(JSRuntimeContext context, DebugLocation location, PauseReason reason, Object exception, List<String> hitBreakpoints) {
+	private boolean firePause(DebugScriptImpl current, JSRuntimeContext context, DebugLocation location, PauseReason reason, Object exception, List<String> hitBreakpoints) {
 		List<DebugFrameImpl> impls = new ArrayList<>();
-		Location frame0Location = new Location(script, location.line(), location.col());
-		impls.add(new DebugFrameImpl(0, context, null, frame0Location, script));
+		Location frame0Location = new Location(current, location.line(), location.col());
+		impls.add(new DebugFrameImpl(0, context, null, frame0Location, current));
 
 		Callstack stack = new Callstack(context, null);
 		for (Callstack.Entry entry : stack.getEntries()) {
-			impls.add(new DebugFrameImpl(impls.size(), entry.getContext(), entry.getCallerNode(), null, script));
+			impls.add(new DebugFrameImpl(impls.size(), entry.getContext(), entry.getCallerNode(), null, scriptOf(entry.getContext())));
 		}
 
 		List<DebugFrame> frames = new ArrayList<>(impls);

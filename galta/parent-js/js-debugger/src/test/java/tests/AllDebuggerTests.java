@@ -20,6 +20,7 @@ import tests.debugger.DebuggerTest;
 import org.monflabs.js.debugger.ui.DebuggerPanelTest;
 import org.monflabs.js.debugger.ui.InProcessDebuggerPanelTest;
 import org.monflabs.js.debugger.ui.panel.SourcePanelTest;
+import org.monflabs.js.debugger.ui.panel.ScopesPanelTest;
 import org.monflabs.js.debugger.ui.panel.SourceViewTest;
 import org.monflabs.js.debugger.ui.panel.WatchPanelTest;
 import org.monflabs.js.debugger.ui.test.CdpConnectionTest;
@@ -38,6 +39,7 @@ public class AllDebuggerTests extends TestSuite {
 		suite.addTestSuite(InProcessDebuggerPanelTest.class);
 		suite.addTestSuite(SourcePanelTest.class);
 		suite.addTestSuite(SourceViewTest.class);
+		suite.addTestSuite(ScopesPanelTest.class);
 		suite.addTestSuite(WatchPanelTest.class);
 		suite.addTestSuite(CdpConnectionTest.class);
 		suite.addTestSuite(DebugSessionTest.class);

@@ -191,12 +191,30 @@ public final class NodeFactory {
 			aih.markStatementLevel();
 			return aih;
 		}
-		if(node instanceof ASTBlock) {
+		if(node instanceof ASTBlock || !isStepTarget(node)) {
 			return node;
 		}
 		ASTDebugHook wrapped = new ASTDebugHook(node);
 		wrapped.markStatementLevel();
 		return wrapped;
+	}
+
+	// Declarations that run nothing when reached - a function declaration
+	// (hoisted), a static import, an export list or re-export, an exported
+	// function - are no pause point, as in V8: stepping would otherwise stop
+	// on them, and on the hoisted ones before the first real statement.
+	private static boolean isStepTarget(ASTNode node) {
+		if(node instanceof ASTFunctionDecl fd) {
+			return !fd.isStatement();
+		}
+		if(node instanceof ASTImport) {
+			return false;
+		}
+		if(node instanceof ASTExport exp) {
+			ASTNode exported = exp.getDefaultExport()!=null ? exp.getDefaultExport() : exp.getNamedExport();
+			return exported!=null && !(exported instanceof ASTFunctionDecl);
+		}
+		return true;
 	}
 
 	public ASTLiteral createLiteral(Token t, Object value) {

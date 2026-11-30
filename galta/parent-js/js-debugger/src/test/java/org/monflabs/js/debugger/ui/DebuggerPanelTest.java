@@ -130,6 +130,14 @@ public class DebuggerPanelTest extends TestCase {
 		assertTrue(onEdtGet(() -> panel.getComponentCount() > 0));
 	}
 
+	public void testTheConsoleStartsAtASeventhOfTheHeight() throws Exception {
+		// a 700 pixels high debugger: a 100 pixels console under a split 680 pixels high
+		assertEquals(Integer.valueOf(580), onEdtGet(() -> {
+			panel.setSize(1000, 700);
+			return panel.consoleDivider(680);
+		}));
+	}
+
 	public void testAttachRunAndPauseReflectsInTheStack() throws Exception {
 		startServer("PanelBp", "var a = 1;\na = a + 1;\na;\n");
 		final AtomicReference<DebuggerPanel.ConnectionState> connState = new AtomicReference<>();
