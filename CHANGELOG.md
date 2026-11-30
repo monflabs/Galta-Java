@@ -6,6 +6,14 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
 
 ## Unreleased
 
+### Debugger
+
+- The Swing debugger's Watch pane: a watch added while paused showed only its expression
+  until the next pause; it is now evaluated at once (`DebugSession.SessionListener` has
+  `watchesChanged()`). A right-click removed a watch at once, and a right-click below the
+  last row removed the last one; it now opens a menu, as in the breakpoint list: Edit and
+  Remove on a row, Add and Remove all anywhere.
+
 ### Playground
 
 - In the browser playgrounds (GaltaJS and Java), the page's URL names the snippet shown

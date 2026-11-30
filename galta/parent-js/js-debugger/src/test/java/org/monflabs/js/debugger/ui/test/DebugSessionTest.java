@@ -84,11 +84,13 @@ public class DebugSessionTest extends TestCase {
 		final List<ScriptInfo> scripts = new ArrayList<>();
 		volatile PauseState lastPause;
 		volatile String connectionClosedReason;
+		volatile List<String> watches = List.of();
 
 		@Override public void scriptAdded(final ScriptInfo s) { scripts.add(s); }
 		@Override public void paused(final PauseState p) { lastPause = p; }
 		@Override public void resumed() { lastPause = null; }
 		@Override public void connectionClosed(final String reason) { connectionClosedReason = reason; }
+		@Override public void watchesChanged(final List<String> w) { watches = w; }
 	}
 
 	@Override
@@ -414,7 +416,9 @@ public class DebugSessionTest extends TestCase {
 		session.addWatch("c");
 		session.addWatch("a + b");   // duplicate ignored
 		assertEquals(List.of("a + b", "c"), session.watches());
+		assertEquals(List.of("a + b", "c"), recorder.watches);
 		session.removeWatch("c");
 		assertEquals(List.of("a + b"), session.watches());
+		assertEquals(List.of("a + b"), recorder.watches);
 	}
 }
