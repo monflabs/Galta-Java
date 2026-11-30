@@ -39,6 +39,12 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
   of keys. On resume the panes keep their rows, greyed, until the next pause.
 - When the debugger detaches, by `detach()` or because the connection closed, the call stack
   and the Scope pane are emptied and the watches drop their values, keeping their expressions.
+- While paused, the mouse over a variable of the source shows its value in a tooltip, as in
+  Chrome: the identifier with the member accesses before it (`obj.prop` over `prop` of
+  `obj.prop.leaf`), evaluated in the selected frame. The context menu of the source has
+  **Add to Watches**, for the selected text. The debugger's columns start at shares of its
+  width: the scripts at 15% (at least 120 pixels), the sidebar at 25% (at least 220), the
+  source the rest; the sidebar had all the width past 760 pixels.
 
 ### Playground
 

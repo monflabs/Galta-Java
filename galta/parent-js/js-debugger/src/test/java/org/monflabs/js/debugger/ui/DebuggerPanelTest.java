@@ -130,6 +130,15 @@ public class DebuggerPanelTest extends TestCase {
 		assertTrue(onEdtGet(() -> panel.getComponentCount() > 0));
 	}
 
+	public void testTheColumnsStartAtTheirSharesOfTheWidth() {
+		// 1000 pixels, dividers of 10: scripts 150 (15%), sidebar 250 (25%), the source the rest
+		assertEquals(150, DebuggerPanel.columnDividers(1000, 10)[0]);
+		assertEquals(1000 - 150 - 10 - 250 - 10, DebuggerPanel.columnDividers(1000, 10)[1]);
+		// narrow, each keeps its minimum
+		assertEquals(120, DebuggerPanel.columnDividers(600, 10)[0]);
+		assertEquals(600 - 120 - 10 - 220 - 10, DebuggerPanel.columnDividers(600, 10)[1]);
+	}
+
 	public void testTheConsoleStartsAtASeventhOfTheHeight() throws Exception {
 		// a 700 pixels high debugger: a 100 pixels console under a split 680 pixels high
 		assertEquals(Integer.valueOf(580), onEdtGet(() -> {
