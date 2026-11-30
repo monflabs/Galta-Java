@@ -31,6 +31,12 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
   (`PropertyTree`); the Scope pane opens the innermost scope of the frame, as Chrome does; the
   console starts at a seventh of the debugger's height. The playground opens the debugger window
   at 90% of its width and 7/9 of its height, centered on it.
+- The Scope and Watch panes keep what is open: each refresh, a pause, a step or another
+  frame, emptied and rebuilt their tree, which flashed and closed everything opened. A
+  refresh is now merged into the tree (`PropertyTree`): a row is known by its key, the rows
+  that remain keep their node, only those whose value changed are repainted, and an opened
+  object fetches its properties again and merges them; what is open is remembered by its path
+  of keys. On resume the panes keep their rows, greyed, until the next pause.
 
 ### Playground
 
