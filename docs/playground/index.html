@@ -17,16 +17,6 @@
         height: 100%;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
-      #bar {
-        position: fixed;
-        top: 0;
-        right: 0;
-        z-index: 10;
-        padding: 4px 10px;
-        font-size: 12px;
-        background: rgba(255, 255, 255, 0.85);
-        border-bottom-left-radius: 6px;
-      }
       #loading {
         position: absolute;
         top: 40%;
@@ -43,19 +33,12 @@
         background: #1e1e1e;
         color: #ccc;
       }
-      body.dark #bar {
-        background: rgba(40, 40, 40, 0.85);
-      }
-      body.dark #bar a {
-        color: #8ab4f8;
-      }
       body.dark #loading {
         color: #aaa;
       }
     </style>
   </head>
   <body>
-    <div id="bar"><a href="../">Galta documentation</a></div>
     <div id="loading">Loading the GaltaJS playground (a Java application running in your browser)...</div>
     <div id="cheerpj"></div>
     <script>
@@ -87,6 +70,16 @@
           await cheerpjInit({
             version: 21,
             natives: {
+              // GaltaJSPlaygroundCheerpJ.openDocumentation: the Documentation button of the toolbar, which replaced
+              // a link over the page that hid the title bar of the playground's windows
+              async Java_playground_GaltaJSPlaygroundCheerpJ_openDocumentation(lib) {
+                const tab = window.open(new URL("../", location.href).href, "_blank");
+                if (!tab) {
+                  return 0;
+                }
+                tab.opener = null;
+                return 1;
+              },
               // GaltaJSPlaygroundCheerpJ.showInUrl: the snippet shown is in the URL, to bookmark or share
               async Java_playground_GaltaJSPlaygroundCheerpJ_showInUrl(lib, name, title) {
                 const params = new URLSearchParams(location.search);

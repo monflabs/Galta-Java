@@ -282,6 +282,12 @@ public class PlaygroundFrame extends IDEFrame {
         initToolbarLeft(toolBar);
         toolBar.add(Box.createHorizontalGlue());
         initToolbarRight(toolBar);
+        // last, at the right end of the toolbar, after what a subclass adds
+        toolBar.addSeparator();
+        JButton btnDocumentation = new JButton("Documentation");
+        btnDocumentation.setToolTipText("Open the documentation of Galta in a browser");
+        btnDocumentation.addActionListener(e -> documentationOpener.run());
+        toolBar.add(btnDocumentation);
 
         init();
     }
@@ -621,6 +627,35 @@ public class PlaygroundFrame extends IDEFrame {
      */
     public void setSnippetShownListener(BiConsumer<String,String> listener) {
     	this.snippetShownListener = listener;
+    }
+
+    /** The documentation site, which the Documentation button opens. */
+    public static final String DOCUMENTATION = "https://monflabs.github.io/Galta-Java/";
+
+    private Runnable documentationOpener = PlaygroundFrame::browseDocumentation;
+
+    /**
+     * Sets how the Documentation button opens the documentation, for a host where
+     * the system browser is not reachable from Java (the browser build opens a tab
+     * of its page): by default, {@link #DOCUMENTATION} in the system browser.
+     *
+     * @param opener what opens it, called on the event dispatch thread
+     */
+    public void setDocumentationOpener(Runnable opener) {
+    	this.documentationOpener = opener;
+    }
+
+    /** Opens {@link #DOCUMENTATION} in the system browser, or says where it is. */
+    public static void browseDocumentation() {
+    	try {
+    		if(java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
+    			java.awt.Desktop.getDesktop().browse(java.net.URI.create(DOCUMENTATION));
+    			return;
+    		}
+    	} catch(IOException | RuntimeException e) {
+    		// said below
+    	}
+    	JOptionPane.showMessageDialog(null, "The documentation is at "+DOCUMENTATION, "Documentation", JOptionPane.INFORMATION_MESSAGE);
     }
 
     /**

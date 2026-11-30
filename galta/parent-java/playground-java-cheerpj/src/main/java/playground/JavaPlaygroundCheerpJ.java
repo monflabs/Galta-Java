@@ -19,6 +19,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import org.monflabs.json.config.CustomJsonConfig;
@@ -53,6 +54,8 @@ public class JavaPlaygroundCheerpJ extends JavaPlayground {
         	f.setInitialSnippet(PlaygroundFrame.getSnippetArgument(args));
         	// the URL names the snippet shown, so that it can be bookmarked or shared
         	f.setSnippetShownListener(JavaPlaygroundCheerpJ::showInUrlIfAvailable);
+        	// the page opens the documentation site in a browser tab of its own
+        	f.setDocumentationOpener(() -> openDocumentationIn(f));
         	f.setUndecorated(true);
             f.setExtendedState(JFrame.MAXIMIZED_BOTH);
             f.setVisible(true);
@@ -95,6 +98,26 @@ public class JavaPlaygroundCheerpJ extends JavaPlayground {
     		} catch(UnsatisfiedLinkError e) {
     			urlAvailable = false;
     		}
+    	}
+    }
+
+    /**
+     * Opens the documentation site in a new tab. Implemented in JavaScript by the
+     * page that runs the playground.
+     *
+     * @return 1 when the tab opened, 0 when the browser blocked it
+     */
+    static native int openDocumentation();
+
+    private static void openDocumentationIn(PlaygroundFrame frame) {
+    	try {
+    		if(openDocumentation()==0) {
+    			JOptionPane.showMessageDialog(frame, "The browser blocked the new tab: the documentation is at "+PlaygroundFrame.DOCUMENTATION,
+    					"Documentation", JOptionPane.INFORMATION_MESSAGE);
+    		}
+    	} catch(UnsatisfiedLinkError e) {
+    		// a page that does not implement the native (cheerpj/index.html)
+    		PlaygroundFrame.browseDocumentation();
     	}
     }
 }

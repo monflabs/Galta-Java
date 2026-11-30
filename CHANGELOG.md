@@ -34,6 +34,13 @@ All notable changes to Galta. Versions follow the `<revision>` of the root
 
 ### Playground
 
+- The browser playgrounds' link to the documentation was an element of the page laid over
+  its top right corner, above the playground's own windows: it hid the controls of the
+  debugger window's title bar. The link is gone; a **Documentation** button at the right end
+  of the toolbar of both playgrounds opens the documentation, in a new tab of the browser
+  (`openDocumentation` of `GaltaJSPlaygroundCheerpJ` and `JavaPlaygroundCheerpJ`, implemented
+  by the page) or, for the desktop applications, in the system's browser
+  (`PlaygroundFrame.setDocumentationOpener` sets how).
 - In the browser playgrounds (GaltaJS and Java), the page's URL names the snippet shown
   (`playground/index.html?snippet=ecma-specification/features/es2020/optional-chaining`)
   and is updated when another one is selected, without a reload or a history entry; the
