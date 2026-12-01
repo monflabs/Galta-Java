@@ -27,6 +27,8 @@ import java.awt.Point;
 import java.awt.Component;
 
 import org.monflabs.js.debugger.ui.model.Breakpoint;
+import org.monflabs.js.debugger.ui.model.PropertyEntry;
+import org.monflabs.js.debugger.ui.model.RemoteValue;
 
 import junit.framework.TestCase;
 
@@ -120,15 +122,34 @@ public class SourceViewTest extends TestCase {
 		assertEquals(null, SourceView.expressionAt(line, line.indexOf("=")));
 	}
 
-	/** An inspector that answers at once, recording what it is asked. */
+	/** An inspector that answers at once, recording what it is asked: b is 2, c an object. */
 	private static final class Answering implements SourceView.Inspector {
 		final List<String> asked = new ArrayList<>();
 		final List<String> watched = new ArrayList<>();
 
 		@Override
-		public void evaluate(final String expression, final Consumer<String> whenReady) {
+		public void evaluate(final String expression, final Consumer<RemoteValue> whenReady) {
 			asked.add(expression);
-			whenReady.accept(expression.equals("b") ? "2" : null);
+			whenReady.accept(
+					switch (expression) {
+						case "b" -> new RemoteValue("number", null, null, "2", 2, null, null);
+						case "c" ->
+								new RemoteValue(
+										"object", null, "Object", "Object", null, null, "obj-c");
+						default -> null;
+					});
+		}
+
+		@Override
+		public void fetch(final String objectId, final Consumer<List<PropertyEntry>> whenReady) {
+			whenReady.accept(
+					List.of(
+							new PropertyEntry(
+									"x",
+									new RemoteValue("number", null, null, "1", 1, null, null),
+									true,
+									true,
+									false)));
 		}
 
 		@Override
@@ -183,5 +204,19 @@ public class SourceViewTest extends TestCase {
 		assertTrue("no Add to Watches item", addWatch != null);
 		addWatch.doClick();
 		assertEquals(List.of("b = 2"), inspector.watched);
+	}
+
+	public void testHoveringAnObjectShowsItAsATreeThatOpens() throws Exception {
+		final SourceView view = view(new ArrayList<>());
+		view.textArea().setSize(400, 300);
+		view.setInspector(new Answering());
+		final int c = view.textArea().getText().indexOf("c =");
+		// no text tooltip: a popup with the object, opened one level
+		assertEquals(null, view.textArea().getToolTipText(hoverAt(view, c)));
+		assertEquals(List.of("c: Object", "x: 1"), view.popupRows());
+		assertEquals(null, view.textArea().getToolTipText(hoverAt(view, c)));
+		// a new pause: gone
+		view.forgetHover();
+		assertEquals(null, view.popupRows());
 	}
 }
