@@ -209,12 +209,19 @@ public class SourceViewTest extends TestCase {
 	public void testHoveringAnObjectShowsItAsATreeThatOpens() throws Exception {
 		final SourceView view = view(new ArrayList<>());
 		view.textArea().setSize(400, 300);
-		view.setInspector(new Answering());
+		final Answering inspector = new Answering();
+		view.setInspector(inspector);
 		final int c = view.textArea().getText().indexOf("c =");
 		// no text tooltip: a popup with the object, opened one level
 		assertEquals(null, view.textArea().getToolTipText(hoverAt(view, c)));
 		assertEquals(List.of("c: Object", "x: 1"), view.popupRows());
 		assertEquals(null, view.textArea().getToolTipText(hoverAt(view, c)));
+		// gone, it comes back on the same variable, from the same value
+		view.hidePopup();
+		assertEquals(null, view.popupRows());
+		assertEquals(null, view.textArea().getToolTipText(hoverAt(view, c)));
+		assertEquals(List.of("c: Object", "x: 1"), view.popupRows());
+		assertEquals(List.of("c"), inspector.asked);
 		// a new pause: gone
 		view.forgetHover();
 		assertEquals(null, view.popupRows());
